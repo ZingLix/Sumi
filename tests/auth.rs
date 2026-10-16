@@ -69,6 +69,29 @@ async fn http_requires_bearer_and_validates_origin_and_host() {
             .unwrap()
             .contains("oauth-protected-resource/mcp")
     );
+    for (method, path) in [
+        ("POST", "/api/v1/bootstrap"),
+        ("GET", "/api/v1/transactions"),
+        (
+            "GET",
+            "/api/v1/sources/00000000-0000-0000-0000-000000000001",
+        ),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("host", "127.0.0.1:8080")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+    }
     let token = common::token(&common::claims("alice"));
     for (host, origin, status) in [
         ("127.0.0.1:8080", "https://evil.test", StatusCode::FORBIDDEN),

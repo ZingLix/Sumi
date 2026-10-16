@@ -8,6 +8,15 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: swift test --package-path ios/SumiCore
+      - run: xcodebuild -project ios/Sumi.xcodeproj -scheme Sumi -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

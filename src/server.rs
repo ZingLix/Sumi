@@ -1,10 +1,10 @@
 use crate::{
     api::*,
-    auth::{Auth, Principal, authenticate},
+    auth::{Auth, Principal, authenticate, authenticate_mobile},
     error::Result as AppResult,
     store::Store,
 };
-use axum::{Router, extract::State, middleware, routing::get};
+use axum::{Router, middleware, routing::get};
 use rmcp::{
     RoleServer, ServerHandler,
     handler::server::wrapper::Parameters,
@@ -306,6 +306,19 @@ impl ServerHandler for SumiMcp {
 
 pub fn router(store: Store, auth: Auth) -> Router {
     let public_url = auth.public_url().clone();
+    let rest_prefix = format!(
+        "{}/api/v1",
+        public_url.mcp_path.strip_suffix("/mcp").unwrap_or("")
+    );
+    let mobile = crate::rest::router(store.clone());
+    let login = crate::rest::login_router(store.clone(), auth.clone());
+    let mobile = mobile.layer(middleware::from_fn_with_state(
+        (auth.clone(), store.clone()),
+        authenticate_mobile,
+    ));
+    let mobile_config = crate::rest::config(&auth);
+    let metadata = auth.metadata();
+    let metadata_root = metadata.clone();
     let service = StreamableHttpService::new(
         move || Ok(SumiMcp::new(store.clone())),
         LocalSessionManager::default().into(),
@@ -317,23 +330,37 @@ pub fn router(store: Store, auth: Auth) -> Router {
     );
     let protected = Router::new()
         .nest_service(&public_url.mcp_path, service)
-        .layer(middleware::from_fn_with_state(auth.clone(), authenticate));
+        .layer(middleware::from_fn_with_state(auth.clone(), authenticate))
+        .nest(&rest_prefix, mobile.merge(login))
+        .layer(middleware::from_fn(
+            |request: axum::extract::Request, next: middleware::Next| async move {
+                let mut response = next.run(request).await;
+                response.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("no-store"),
+                );
+                response
+            },
+        ));
     let mut router = Router::new()
         .merge(protected)
         .route(
+            &format!("{rest_prefix}/config"),
+            get(move || async move { axum::Json(mobile_config) }),
+        )
+        .route(
             &public_url.metadata_path,
-            get(|State(auth): State<Auth>| async move { axum::Json(auth.metadata()) }),
+            get(move || async move { axum::Json(metadata) }),
         )
         .route(
             "/.well-known/oauth-protected-resource",
-            get(|State(auth): State<Auth>| async move { axum::Json(auth.metadata()) }),
+            get(move || async move { axum::Json(metadata_root) }),
         )
         .route("/healthz", get(|| async { "ok" }));
     if public_url.health_path != "/healthz" {
         router = router.route(&public_url.health_path, get(|| async { "ok" }));
     }
     router
-        .with_state(auth)
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TraceLayer::new_for_http())
 }

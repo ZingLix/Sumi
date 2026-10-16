@@ -5,6 +5,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Invalid username or password, or the account is temporarily unavailable")]
+    Unauthorized,
     #[error("{message}")]
     Rule {
         code: &'static str,
@@ -74,6 +76,10 @@ impl Error {
             }
         }
         let (code, action) = match self {
+            Self::Unauthorized => (
+                "INVALID_CREDENTIALS",
+                "Check your credentials or try again later",
+            ),
             Self::Rule { .. } => unreachable!(),
             Self::Invalid(_) | Self::Json(_) => {
                 ("INVALID_FIELD", "Correct the request using the tool schema")

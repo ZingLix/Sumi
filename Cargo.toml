@@ -29,6 +29,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 url = "2"
+argon2 = "0.5"
+rpassword = "7"
 
 [dev-dependencies]
 http-body-util = "0.1"
