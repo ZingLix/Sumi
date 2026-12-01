@@ -14,9 +14,12 @@ use uuid::Uuid;
 mod evidence;
 mod export;
 mod imports;
+mod mobile;
+mod password;
 mod preferences;
 mod quality;
 mod reconcile;
+mod reimbursements;
 mod reports;
 mod transactions;
 pub use export::restore_export;
@@ -24,6 +27,7 @@ pub use export::restore_export;
 #[derive(Clone)]
 pub struct Store {
     pub pool: PgPool,
+    login_slots: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
 struct Session {
@@ -72,16 +76,24 @@ fn account_row(row: sqlx::postgres::PgRow) -> Result<Account> {
 
 impl Store {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            login_slots: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
+        }
     }
 
     /// Reject superuser, BYPASSRLS, or table ownership before serving requests.
     pub async fn verify_runtime_role(&self) -> Result<()> {
+        let tables = export::EXPORT_TABLES
+            .iter()
+            .copied()
+            .chain(["login_credentials", "login_sessions"])
+            .collect::<Vec<_>>();
         let unsafe_role: bool = sqlx::query_scalar("SELECT rolsuper OR rolbypassrls OR EXISTS (SELECT 1 FROM pg_class WHERE relname=ANY($1) AND relnamespace='public'::regnamespace AND (pg_has_role(current_user,relowner,'MEMBER') OR NOT relrowsecurity OR NOT relforcerowsecurity)) FROM pg_roles WHERE rolname=current_user")
-            .bind(export::EXPORT_TABLES).fetch_one(&self.pool).await?;
-        let table_count:i64=sqlx::query_scalar("SELECT count(*) FROM pg_class WHERE relname=ANY($1) AND relnamespace='public'::regnamespace").bind(export::EXPORT_TABLES).fetch_one(&self.pool).await?;
+            .bind(&tables).fetch_one(&self.pool).await?;
+        let table_count:i64=sqlx::query_scalar("SELECT count(*) FROM pg_class WHERE relname=ANY($1) AND relnamespace='public'::regnamespace").bind(&tables).fetch_one(&self.pool).await?;
         require(
-            table_count == export::EXPORT_TABLES.len() as i64,
+            table_count == tables.len() as i64,
             "Database migrations are incomplete",
         )?;
         require(
@@ -105,10 +117,18 @@ impl Store {
     }
 
     pub async fn context(&self, principal: &Principal) -> Result<Value> {
+        let ledger_id = self.initialize_ledger(principal).await?;
+        let mut session = self.session(principal, ledger_id, false).await?;
+        let response = session.context_snapshot().await?;
+        session.tx.commit().await?;
+        Ok(response)
+    }
+
+    async fn initialize_ledger(&self, principal: &Principal) -> Result<Uuid> {
         principal.require("sumi:read")?;
         let mut tx = self.identity_transaction(principal).await?;
         let user_id = principal.user_id();
-        let ledger_id = Uuid::new_v5(&user_id, b"personal-ledger");
+        let ledger_id = principal.ledger_id();
         sqlx::query(
             "INSERT INTO users(id,issuer,subject) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING",
         )
@@ -128,10 +148,7 @@ impl Store {
         }
         sqlx::query("INSERT INTO authorization_grants(ledger_id,user_id,client_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING").bind(ledger_id).bind(user_id).bind(&principal.client_id).execute(&mut *tx).await?;
         tx.commit().await?;
-        let mut session = self.session(principal, ledger_id, false).await?;
-        let response = session.context_snapshot().await?;
-        session.tx.commit().await?;
-        Ok(response)
+        Ok(ledger_id)
     }
 
     async fn session(
@@ -395,6 +412,9 @@ impl Store {
             if let Movement::Refund { original_money, .. } = &data.movement {
                 monies.push(original_money.clone());
             }
+            if let Movement::Reimbursement { settlements, .. } = &data.movement {
+                monies.extend(settlements.iter().map(|s| s.original_money.clone()));
+            }
             monies.extend(data.fees.iter().map(|f| f.money.clone()));
             if request
                 .currency
@@ -446,19 +466,47 @@ impl Store {
         request: TransactionsGet,
     ) -> Result<Value> {
         let mut session = self.session(principal, request.ledger_id, false).await?;
-        let current = session.get_current(request.transaction_id).await?;
-        let rows=sqlx::query("SELECT version,data,state,reason,operation_id,recorded_revision,recorded_at FROM transaction_versions WHERE ledger_id=$1 AND transaction_id=$2 ORDER BY version")
-            .bind(session.ledger_id).bind(request.transaction_id).fetch_all(&mut *session.tx).await?;
-        let history=rows.into_iter().map(|r| Ok(json!({"version":r.try_get::<i64,_>("version")?,"transaction":r.try_get::<Value,_>("data")?,"state":r.try_get::<String,_>("state")?,"reason":r.try_get::<String,_>("reason")?,"operation_id":r.try_get::<Uuid,_>("operation_id")?,"recorded_revision":r.try_get::<i64,_>("recorded_revision")?,"recorded_at":r.try_get::<chrono::DateTime<chrono::Utc>,_>("recorded_at")?}))).collect::<Result<Vec<_>>>()?;
-        let journal = session.journal_history(request.transaction_id).await?;
-        let response = envelope(
-            json!({"current":current,"history":history,"journal":journal,"quality_flags":session.transaction_quality(&current).await?,"evidence_history":session.evidence_links(Some(current.id),false).await?,"active_evidence":session.evidence_links(Some(current.id),true).await?,"refund_relationships":session.refund_relationships(current.id).await?,"duplicate_candidates":session.duplicate_candidates(&current).await?}),
-            session.revision,
-        );
+        let data = session.transaction_detail(request.transaction_id).await?;
+        let response = envelope(data, session.revision);
         session.tx.commit().await?;
         Ok(response)
     }
 
+    pub async fn reports_get(&self, principal: &Principal, request: ReportsGet) -> Result<Value> {
+        self.reports_complete(principal, request).await
+    }
+}
+
+impl Session {
+    async fn transaction_detail(&mut self, transaction_id: Uuid) -> Result<Value> {
+        let session = self;
+        let current = session.get_current(transaction_id).await?;
+        let rows=sqlx::query("SELECT version,data,state,reason,operation_id,recorded_revision,recorded_at FROM transaction_versions WHERE ledger_id=$1 AND transaction_id=$2 ORDER BY version")
+            .bind(session.ledger_id).bind(transaction_id).fetch_all(&mut *session.tx).await?;
+        let history=rows.into_iter().map(|r| Ok(json!({"version":r.try_get::<i64,_>("version")?,"transaction":r.try_get::<Value,_>("data")?,"state":r.try_get::<String,_>("state")?,"reason":r.try_get::<String,_>("reason")?,"operation_id":r.try_get::<Uuid,_>("operation_id")?,"recorded_revision":r.try_get::<i64,_>("recorded_revision")?,"recorded_at":r.try_get::<chrono::DateTime<chrono::Utc>,_>("recorded_at")?}))).collect::<Result<Vec<_>>>()?;
+        let journal = session.journal_history(transaction_id).await?;
+        let claim = if matches!(
+            current.transaction.movement,
+            Movement::Expense {
+                reimbursable_minor: Some(_),
+                ..
+            }
+        ) && current.state == "posted"
+        {
+            session
+                .reimbursement_claims(None)
+                .await?
+                .remove(&transaction_id)
+        } else {
+            None
+        };
+        Ok(
+            json!({"current":current,"history":history,"journal":journal,"reimbursement_claim":claim,"quality_flags":session.transaction_quality(&current).await?,"evidence_history":session.evidence_links(Some(current.id),false).await?,"active_evidence":session.evidence_links(Some(current.id),true).await?,"refund_relationships":session.refund_relationships(current.id).await?,"duplicate_candidates":session.duplicate_candidates(&current).await?}),
+        )
+    }
+}
+
+impl Store {
     pub async fn operations_get(
         &self,
         principal: &Principal,
@@ -479,10 +527,6 @@ impl Store {
         session.tx.commit().await?;
         Ok(response)
     }
-
-    pub async fn reports_get(&self, principal: &Principal, request: ReportsGet) -> Result<Value> {
-        self.reports_complete(principal, request).await
-    }
 }
 
 fn kind_text(kind: AccountKind) -> &'static str {
@@ -502,7 +546,7 @@ fn quality(data: &TransactionData) -> Vec<&'static str> {
     }
     if matches!(
         data.movement,
-        Movement::Expense { .. } | Movement::Income { .. }
+        Movement::Expense { .. } | Movement::Income { .. } | Movement::ReimbursementWriteoff { .. }
     ) && data.allocations.iter().any(|a| a.category_id.is_none())
     {
         flags.push("uncategorized");

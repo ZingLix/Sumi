@@ -1,0 +1,380 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		062EE714FCBFF79F41F4ACE5 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 70432358AD3452997CA1F7A2 /* Foundation.framework */; };
+		25E07404DF4EFC3EF584E0EC /* TransactionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70221FA80C2A29BDFD3F4B1 /* TransactionDetailView.swift */; };
+		529602833146F32718041CED /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D990DF41D22E8B3BC0B486AB /* LoginView.swift */; };
+		5BFCC58864290CE7999EC82A /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25EFCE5A74397526D6CA07DE /* AppSession.swift */; };
+		7A9A0949185044AD93C146FD /* TransactionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69BAD7A23D878ED9148C4D01 /* TransactionsView.swift */; };
+		907E15EB4CF4846807C47D91 /* SumiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 983299B39A5331A04AEA92E6 /* SumiCore */; };
+		9F8B54746AB05EADE8E4EEFE /* SumiApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC3676EB4D4D2C2014888B6 /* SumiApp.swift */; };
+		AC10E4A4E757968FC8848235 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0287C946C001D6FD4861019C /* SettingsView.swift */; };
+		DF06B29C3C61AFFFE5CD4389 /* SourceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 155A8657FE1E37F4BBF70233 /* SourceView.swift */; };
+		F9F062752D185F037CAEFF6E /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFB6EC991D7B731462565E1 /* Keychain.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0287C946C001D6FD4861019C /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = Views/SettingsView.swift; sourceTree = "<group>"; };
+		155A8657FE1E37F4BBF70233 /* SourceView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SourceView.swift; path = Views/SourceView.swift; sourceTree = "<group>"; };
+		25EFCE5A74397526D6CA07DE /* AppSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppSession.swift; path = Session/AppSession.swift; sourceTree = "<group>"; };
+		2FFB6EC991D7B731462565E1 /* Keychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Keychain.swift; path = Session/Keychain.swift; sourceTree = "<group>"; };
+		69BAD7A23D878ED9148C4D01 /* TransactionsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TransactionsView.swift; path = Views/TransactionsView.swift; sourceTree = "<group>"; };
+		70432358AD3452997CA1F7A2 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		7083BA61D6CCBD46050CD660 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B0BA462618C08CE34429108F /* Sumi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sumi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFC3676EB4D4D2C2014888B6 /* SumiApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SumiApp.swift; sourceTree = "<group>"; };
+		D990DF41D22E8B3BC0B486AB /* LoginView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LoginView.swift; path = Views/LoginView.swift; sourceTree = "<group>"; };
+		F70221FA80C2A29BDFD3F4B1 /* TransactionDetailView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TransactionDetailView.swift; path = Views/TransactionDetailView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1476D8A46088E4548ADE3846 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				062EE714FCBFF79F41F4ACE5 /* Foundation.framework in Frameworks */,
+				907E15EB4CF4846807C47D91 /* SumiCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		296F1A3D42BDBF351D4BBEB1 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				70432358AD3452997CA1F7A2 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		45B4A5C31CB668FA3D6F68FE = {
+			isa = PBXGroup;
+			children = (
+				F6E296F8F1D7EDEFFF0F5659 /* Products */,
+				D7591641FBCC000EC904E873 /* Frameworks */,
+				E21CC472AC07449802158EFB /* Sumi */,
+			);
+			sourceTree = "<group>";
+		};
+		D7591641FBCC000EC904E873 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				296F1A3D42BDBF351D4BBEB1 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E21CC472AC07449802158EFB /* Sumi */ = {
+			isa = PBXGroup;
+			children = (
+				25EFCE5A74397526D6CA07DE /* AppSession.swift */,
+				2FFB6EC991D7B731462565E1 /* Keychain.swift */,
+				CFC3676EB4D4D2C2014888B6 /* SumiApp.swift */,
+				D990DF41D22E8B3BC0B486AB /* LoginView.swift */,
+				0287C946C001D6FD4861019C /* SettingsView.swift */,
+				155A8657FE1E37F4BBF70233 /* SourceView.swift */,
+				F70221FA80C2A29BDFD3F4B1 /* TransactionDetailView.swift */,
+				69BAD7A23D878ED9148C4D01 /* TransactionsView.swift */,
+				7083BA61D6CCBD46050CD660 /* Info.plist */,
+			);
+			name = Sumi;
+			path = Sumi;
+			sourceTree = "<group>";
+		};
+		F6E296F8F1D7EDEFFF0F5659 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B0BA462618C08CE34429108F /* Sumi.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		49766556EBFB86DE74B2678D /* Sumi */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0DCA98C4917697E627645DAD /* Build configuration list for PBXNativeTarget "Sumi" */;
+			buildPhases = (
+				C6D0D542C7DC4E3E4D0A1FDB /* Sources */,
+				1476D8A46088E4548ADE3846 /* Frameworks */,
+				0751F7625EE5257158131D0F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Sumi;
+			packageProductDependencies = (
+				983299B39A5331A04AEA92E6 /* SumiCore */,
+			);
+			productName = Sumi;
+			productReference = B0BA462618C08CE34429108F /* Sumi.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AEE61A957FEEBB235BBFFFF7 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = D647EF960A1DBE486F95C1FE /* Build configuration list for PBXProject "Sumi" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 45B4A5C31CB668FA3D6F68FE;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				284BDD6F88FEFF79C9E41CF8 /* XCLocalSwiftPackageReference "SumiCore" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = F6E296F8F1D7EDEFFF0F5659 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				49766556EBFB86DE74B2678D /* Sumi */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0751F7625EE5257158131D0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C6D0D542C7DC4E3E4D0A1FDB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5BFCC58864290CE7999EC82A /* AppSession.swift in Sources */,
+				F9F062752D185F037CAEFF6E /* Keychain.swift in Sources */,
+				9F8B54746AB05EADE8E4EEFE /* SumiApp.swift in Sources */,
+				529602833146F32718041CED /* LoginView.swift in Sources */,
+				AC10E4A4E757968FC8848235 /* SettingsView.swift in Sources */,
+				DF06B29C3C61AFFFE5CD4389 /* SourceView.swift in Sources */,
+				25E07404DF4EFC3EF584E0EC /* TransactionDetailView.swift in Sources */,
+				7A9A0949185044AD93C146FD /* TransactionsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		31F55108440E621FF2E87ADF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		4DF572B72AAED36A3D452E72 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sumi/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.sumi.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		ECC8715BC04765FA04311D6B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sumi/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.sumi.app;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EF8561771A139A6F5E2B198C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0DCA98C4917697E627645DAD /* Build configuration list for PBXNativeTarget "Sumi" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ECC8715BC04765FA04311D6B /* Release */,
+				4DF572B72AAED36A3D452E72 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D647EF960A1DBE486F95C1FE /* Build configuration list for PBXProject "Sumi" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EF8561771A139A6F5E2B198C /* Debug */,
+				31F55108440E621FF2E87ADF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		284BDD6F88FEFF79C9E41CF8 /* XCLocalSwiftPackageReference "SumiCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = SumiCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		983299B39A5331A04AEA92E6 /* SumiCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 284BDD6F88FEFF79C9E41CF8 /* XCLocalSwiftPackageReference "SumiCore" */;
+			productName = SumiCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = AEE61A957FEEBB235BBFFFF7 /* Project object */;
+}

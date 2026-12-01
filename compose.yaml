@@ -46,14 +46,14 @@ services:
     environment:
       DATABASE_URL: postgres://sumi_app:${SUMI_DB_APP_PASSWORD:?required}@db:5432/sumi
       SUMI_BASE_URL: ${SUMI_BASE_URL:?required}
-      SUMI_OAUTH_ISSUER: ${SUMI_OAUTH_ISSUER:?required}
+      SUMI_OAUTH_ISSUER: ${SUMI_OAUTH_ISSUER:-}
       SUMI_OAUTH_JWKS_FILE: /run/sumi/public-jwks.json
       SUMI_BIND: 0.0.0.0:8080
       RUST_LOG: ${RUST_LOG:-sumi=info,tower_http=info}
     ports:
       - 127.0.0.1:${SUMI_PORT:-8080}:8080
     volumes:
-      - ${SUMI_OAUTH_JWKS_HOST_FILE:?required}:/run/sumi/public-jwks.json:ro
+      - ${SUMI_OAUTH_JWKS_HOST_FILE:-./deploy/empty-jwks.json}:/run/sumi/public-jwks.json:ro
     read_only: true
     security_opt:
       - no-new-privileges:true

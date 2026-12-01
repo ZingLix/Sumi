@@ -30,18 +30,50 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let store = Store::new(pool);
-    store.verify_runtime_role().await?;
-    let jwks =
-        serde_json::from_slice(&tokio::fs::read(std::env::var("SUMI_OAUTH_JWKS_FILE")?).await?)?;
     let public_url = PublicUrl::from_env()?;
-    let auth = Auth::new(
-        std::env::var("SUMI_OAUTH_ISSUER")?,
-        public_url.resource_url.clone(),
-        jwks,
-    )?;
+    let issuer = std::env::var("SUMI_OAUTH_ISSUER")
+        .ok()
+        .filter(|v| !v.is_empty());
+    if std::env::args().nth(1).as_deref() == Some("set-password") {
+        let login = std::env::args().nth(2).ok_or_else(|| {
+            anyhow::anyhow!("Usage: sumi set-password USERNAME [SUBJECT] [--password-stdin]")
+        })?;
+        let subject = std::env::args()
+            .nth(3)
+            .filter(|v| v != "--password-stdin")
+            .unwrap_or_else(|| login.trim().to_ascii_lowercase());
+        let password = if std::env::args().any(|v| v == "--password-stdin") {
+            use std::io::Read;
+            let mut password = String::new();
+            std::io::stdin().take(258).read_to_string(&mut password)?;
+            password.trim_end_matches(['\r', '\n']).to_owned()
+        } else {
+            rpassword::prompt_password("Password (12+ bytes): ")?
+        };
+        let p = sumi::auth::Principal {
+            issuer: issuer
+                .clone()
+                .unwrap_or_else(|| format!("{}/auth", public_url.base_url)),
+            subject,
+            client_id: "sumi-password-app".into(),
+            scopes: ["sumi:read".to_owned()].into_iter().collect(),
+        };
+        store.set_password(&p, &login, password).await?;
+        tracing::info!("Password saved; existing local sessions revoked");
+        return Ok(());
+    }
+    store.verify_runtime_role().await?;
+    let auth = if let Some(issuer) = issuer {
+        let jwks = serde_json::from_slice(
+            &tokio::fs::read(std::env::var("SUMI_OAUTH_JWKS_FILE")?).await?,
+        )?;
+        Auth::new(issuer, public_url.resource_url.clone(), jwks)?
+    } else {
+        Auth::password_only(public_url.resource_url.clone())?
+    };
     let bind = std::env::var("SUMI_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&bind).await?;
-    tracing::info!(address=%bind, resource=%public_url.resource_url,"Sumi MCP listening; terminate HTTPS at the reverse proxy");
+    tracing::info!(address=%bind, resource=%public_url.resource_url,"Sumi listening; terminate HTTPS at the reverse proxy");
     axum::serve(listener, server::router(store, auth))
         .with_graceful_shutdown(shutdown_signal())
         .await?;

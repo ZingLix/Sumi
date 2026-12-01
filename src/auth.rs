@@ -25,6 +25,9 @@ pub struct Principal {
     pub scopes: BTreeSet<String>,
 }
 impl Principal {
+    pub fn ledger_id(&self) -> Uuid {
+        Uuid::new_v5(&self.user_id(), b"personal-ledger")
+    }
     pub fn user_id(&self) -> Uuid {
         Uuid::new_v5(
             &Uuid::NAMESPACE_URL,
@@ -58,6 +61,14 @@ struct Claims {
 }
 
 impl Auth {
+    pub fn password_only(resource: String) -> anyhow::Result<Self> {
+        let public_url = PublicUrl::resolve(None, Some(&resource))?;
+        Ok(Self {
+            issuer: format!("{}/auth", public_url.base_url),
+            public_url,
+            jwks: Arc::new(JwkSet { keys: vec![] }),
+        })
+    }
     pub fn new(issuer: String, resource: String, jwks: JwkSet) -> anyhow::Result<Self> {
         let issuer_url = url::Url::parse(&issuer)?;
         validate_oauth_url(&issuer_url)?;
@@ -150,10 +161,18 @@ impl Auth {
         })
     }
     pub fn metadata(&self) -> serde_json::Value {
-        json!({"resource":self.public_url.resource_url,"authorization_servers":[self.issuer],"scopes_supported":["sumi:read","sumi:write"],"bearer_methods_supported":["header"]})
+        let servers = if self.jwks.keys.is_empty() {
+            vec![]
+        } else {
+            vec![self.issuer.clone()]
+        };
+        json!({"resource":self.public_url.resource_url,"authorization_servers":servers,"scopes_supported":["sumi:read","sumi:write"],"bearer_methods_supported":["header"]})
     }
     pub fn public_url(&self) -> &PublicUrl {
         &self.public_url
+    }
+    pub fn issuer(&self) -> &str {
+        &self.issuer
     }
     fn challenge(&self) -> String {
         format!(
@@ -194,5 +213,49 @@ pub async fn authenticate(State(auth): State<Auth>, mut request: Request, next: 
             "A valid OAuth access token is required",
         )
             .into_response(),
+    }
+}
+
+pub async fn authenticate_mobile(
+    State((auth, store)): State<(Auth, crate::store::Store)>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    if request
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        != Some(auth.public_url.authority.as_str())
+    {
+        return (StatusCode::BAD_REQUEST, "Invalid Host").into_response();
+    }
+    if let Some(origin) = request.headers().get(header::ORIGIN)
+        && origin.to_str().ok() != Some(auth.public_url.origin.as_str())
+    {
+        return (StatusCode::FORBIDDEN, "Origin is not allowed").into_response();
+    }
+    let token = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::to_owned);
+    let principal = match token.as_deref() {
+        Some(token) if token.starts_with("sumi_") => store.password_principal(token).await,
+        Some(token) => auth.validate(token).map_err(|_| Error::Unauthorized),
+        None => Err(Error::Unauthorized),
+    };
+    match principal {
+        Ok(principal) => {
+            request.extensions_mut().insert(principal);
+            next.run(request).await
+        }
+        Err(Error::Unauthorized) => (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Bearer realm=\"sumi\"")],
+            axum::Json(json!({"error":{"code":"UNAUTHORIZED","message":"Sign in again"}})),
+        )
+            .into_response(),
+        Err(error) => crate::rest::ApiError(error).into_response(),
     }
 }

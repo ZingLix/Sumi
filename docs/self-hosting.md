@@ -2,6 +2,8 @@
 
 Sumi 可通过二进制或 Docker Compose 自部署。服务监听地址与公网访问地址独立配置；公网域名、非默认端口和子路径均可使用。服务本身通过 HTTP 连接反向代理，由代理提供 HTTPS。
 
+linux/amd64 节点可使用容器镜像 `ghcr.io/zinglix/sumi:v0.2.0`，按实际版本替换标签。GitHub Releases 也提供镜像归档和 SHA256SUMS。在同一目录运行 `sha256sum -c SHA256SUMS` 后，可用 `docker load -i sumi-v0.2.0-linux-amd64.tar.gz` 导入相同镜像，归档中的标签为 `sumi:v0.2.0`。
+
 ## 地址配置
 
 | 配置 | 用途 | 示例 |
@@ -9,7 +11,7 @@ Sumi 可通过二进制或 Docker Compose 自部署。服务监听地址与公�
 | SUMI_BIND | 进程实际监听地址 | 127.0.0.1:8080；容器内为 0.0.0.0:8080 |
 | SUMI_BASE_URL | 用户访问的公开地址，不含 /mcp | https://ledger.example.com 或 https://example.com/sumi |
 | SUMI_RESOURCE_URL | 兼容旧配置的完整 MCP 地址 | https://example.com/sumi/mcp |
-| SUMI_OAUTH_ISSUER | 外部授权服务器的 issuer，必须与令牌 iss 完全一致 | https://auth.example.com/ |
+| SUMI_OAUTH_ISSUER | 可选；启用 MCP 时外部授权服务器的 issuer，必须与令牌 iss 完全一致 | https://auth.example.com/ |
 | SUMI_OAUTH_JWKS_FILE | 服务端读取的授权服务器公钥文件 | /etc/sumi/public-jwks.json |
 
 推荐只设置 SUMI_BASE_URL。同时设置 SUMI_RESOURCE_URL 时，两者必须指向同一个 MCP 地址，否则启动报错。BASE_URL 的末尾斜杠会移除；子路径使用 ASCII 字母、数字、-、_、.、~。不能携带账号密码、查询参数或 fragment。远程地址要求 HTTPS；loopback 地址允许 HTTP。
@@ -28,7 +30,7 @@ Sumi 可通过二进制或 Docker Compose 自部署。服务监听地址与公�
 需要 Docker Engine 与 Compose 插件。仓库的 Dockerfile 编译 Rust 服务，以非 root 用户运行；构建上下文仅允许源码、迁移、Cargo 文件和许可证，真实邮件及 .local/ 不进入镜像。
 
 1. 复制 deploy/compose.env.example 到 .local/compose.env，分别用 openssl rand -hex 32 生成两个不同数据库密码并填入。示例用十六进制密码，可直接放进连接 URI；自行使用其他字符时须正确 URL 编码。
-2. 设置公网 SUMI_BASE_URL 和授权服务器 SUMI_OAUTH_ISSUER，将该授权服务器的公开 JWKS 保存到 SUMI_OAUTH_JWKS_HOST_FILE。路径以仓库根目录为准，容器 UID 10001 必须能读取该文件。仅公开公钥需要挂载，签名私钥由授权服务器管理。
+2. 设置公网 SUMI_BASE_URL。只用 App 时可保留空的 SUMI_OAUTH_ISSUER；需要 MCP 时再配置授权服务器 issuer，将其公开 JWKS 保存到 SUMI_OAUTH_JWKS_HOST_FILE。路径以仓库根目录为准，容器 UID 10001 必须能读取该文件。仅公开公钥需要挂载，签名私钥由授权服务器管理。启动后按 [iOS 指南](../ios/README.md#管理员设置账号) 设置普通登录账号。
 3. 启动服务：
 
 ~~~sh
@@ -70,9 +72,11 @@ curl --include --request POST https://example.com/sumi/mcp
 
 ## 身份验证
 
-Compose 提供账本服务与数据库，授权服务器由部署方提供。Sumi 校验 OAuth access token，当前不会生成登录页、注册用户口令或签发客户端令牌。需要配置授权服务器对该 MCP resource 的 audience、sumi:read / sumi:write scope、client_id 和 JWT 签名参数。具体令牌字段见 [OAuth 配置](implementation.md#oauth)。
+Compose 提供账本服务与数据库，iOS 可使用管理员配置的用户名密码登录，服务端签发只读会话。只用 App 时可不配置 SUMI_OAUTH_ISSUER，JWKS 挂载默认使用无公钥的占位文件。MCP 接入仍由部署方提供外部授权服务器。Sumi 校验 OAuth access token，不提供开放注册或 OAuth 登录页。需要配置授权服务器对该 MCP resource 的 audience、sumi:read / sumi:write scope、client_id 和 JWT 签名参数。具体令牌字段见 [OAuth 配置](implementation.md#oauth)。
 
 部署用授权服务器自己的公钥，不能使用 tests/fixtures 中公开的测试签名密钥。JWKS 启动时载入，公钥轮换后重新创建服务容器；保持旧公钥到存量有效令牌过期可避免过渡期中断。
+
+iOS 只读客户端通过同一 Base URL 下的 `/api/v1` 读取账本。普通账号由管理员命令配置，已使用 MCP 的用户通过指定同一 subject 关联既有账本；不配置外部 OAuth 时仅普通登录可用。账号配置和构建见 [iOS 指南](../ios/README.md)，接口见 [REST API](rest-api.md)。
 
 ## 备份与恢复
 

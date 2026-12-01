@@ -59,6 +59,7 @@ fn expenses_credit_card_and_reversal_balance() {
     let cc = account("CNY", AccountKind::Liability);
     let accounts = BTreeMap::from([(cc.id, cc.clone())]);
     let t = transaction(Movement::Expense {
+        reimbursable_minor: None,
         payment_account_id: Some(cc.id),
         money: money("CNY", "10000"),
         posted_on: date("2026-01-31"),
@@ -250,4 +251,71 @@ fn apportionment_is_order_independent_and_nonnegative_at_large_values() {
             .value(),
         Amount::MAX
     );
+}
+
+#[test]
+fn a_mixed_purchase_posts_one_card_charge_and_separates_the_receivable() {
+    let ledger = Uuid::new_v4();
+    let card = account("USD", AccountKind::Liability);
+    let accounts = BTreeMap::from([(card.id, card.clone())]);
+    let purchase = |claim| {
+        transaction(Movement::Expense {
+            payment_account_id: Some(card.id),
+            posted_on: date("2026-01-31"),
+            money: money("USD", "12500"),
+            reimbursable_minor: Some(Amount::new(claim).unwrap()),
+        })
+    };
+    let lines = &purchase(10000).plan(ledger, &accounts).unwrap()[0].lines;
+    let amounts: BTreeMap<_, _> = lines
+        .iter()
+        .map(|line| (line.account_id, line.amount_minor.value()))
+        .collect();
+    assert_eq!(amounts[&card.id], -12500);
+    assert_eq!(amounts[&system_account_id(ledger, "expense", "USD")], 2500);
+    assert_eq!(
+        amounts[&system_account_id(ledger, "reimbursable", "USD")],
+        10000
+    );
+    assert!(
+        purchase(12500)
+            .movement
+            .personal_component()
+            .unwrap()
+            .is_none()
+    );
+    for invalid in [0, -100, 12501] {
+        assert!(purchase(invalid).plan(ledger, &accounts).is_err());
+    }
+}
+
+#[test]
+fn reimbursement_validates_each_settlement_and_the_full_bank_deposit() {
+    let ledger = Uuid::new_v4();
+    let bank = account("CNY", AccountKind::Asset);
+    let accounts = BTreeMap::from([(bank.id, bank.clone())]);
+    let first_id = Uuid::new_v4();
+    let part = |id, currency, amount, share| ClaimSettlement {
+        expense_id: id,
+        original_money: money(currency, amount),
+        receipt_minor: Amount::new(share).unwrap(),
+    };
+    let receipt = |parts| {
+        transaction(Movement::Reimbursement {
+            receipt_account_id: bank.id,
+            money: money("CNY", "71000"),
+            posted_on: date("2026-02-01"),
+            settlements: parts,
+        })
+        .plan(ledger, &accounts)
+    };
+    let usd = part(first_id, "USD", "10000", 70000);
+    let cny = part(Uuid::new_v4(), "CNY", "1000", 1000);
+    let plan = receipt(vec![usd.clone(), cny.clone()]).unwrap();
+    assert_eq!(plan[0].lines[0].account_id, bank.id);
+    assert_eq!(plan[0].lines[0].amount_minor.value(), 71000);
+    plan[0].reversed().unwrap().validate().unwrap();
+    assert!(receipt(vec![usd.clone()]).is_err());
+    assert!(receipt(vec![usd.clone(), part(first_id, "CNY", "1000", 1000)]).is_err());
+    assert!(receipt(vec![usd, part(cny.expense_id, "CNY", "999", 1000)]).is_err());
 }

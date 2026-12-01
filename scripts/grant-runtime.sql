@@ -18,3 +18,7 @@ GRANT UPDATE (closed_revision,closed_operation_id) ON evidence_links TO sumi_app
 GRANT UPDATE (reporting_currency,timezone) ON ledgers TO sumi_app;
 GRANT UPDATE (parent_id,external_identifiers) ON accounts TO sumi_app;
 GRANT SELECT,INSERT ON authorization_grants TO sumi_app;
+GRANT SELECT,INSERT ON login_sessions TO sumi_app;
+GRANT UPDATE (revoked) ON login_sessions TO sumi_app;
+GRANT SELECT ON login_credentials TO sumi_app;
+GRANT UPDATE (failed_attempts,locked_until) ON login_credentials TO sumi_app;

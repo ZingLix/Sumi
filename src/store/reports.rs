@@ -9,6 +9,9 @@ pub(super) struct Component {
     pub occurred_on: Option<NaiveDate>,
     pub allocations: Vec<Allocation>,
     pub account_ids: Vec<Uuid>,
+    /// A refund follows its purchase for spending exclusions, even if credited elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_payment_account_id: Option<Uuid>,
     pub merchant: Option<String>,
     pub normalized_merchant: Option<String>,
     pub tags: Vec<Uuid>,
@@ -74,6 +77,35 @@ impl Store {
         if let Some(currency) = &request.display_currency {
             currency_precision(currency)?;
         }
+        if !request.exclude_account_ids.is_empty() || !request.exclude_tag_ids.is_empty() {
+            require(
+                matches!(
+                    request.report,
+                    ReportKind::IncomeExpense | ReportKind::ByCategory
+                ),
+                "Spending exclusions apply to income_expense and by_category reports",
+            )?;
+            if !request.exclude_account_ids.is_empty() {
+                let accounts = s.accounts().await?;
+                require(
+                    request
+                        .exclude_account_ids
+                        .iter()
+                        .all(|id| accounts.contains_key(id)),
+                    "Unknown excluded account",
+                )?;
+            }
+            if !request.exclude_tag_ids.is_empty() {
+                let tags = s.tags().await?;
+                require(
+                    request
+                        .exclude_tag_ids
+                        .iter()
+                        .all(|id| tags.contains_key(id)),
+                    "Unknown excluded tag",
+                )?;
+            }
+        }
         let data = match request.report {
             ReportKind::Export => {
                 require(
@@ -90,6 +122,7 @@ impl Store {
                 s.export_snapshot(p).await?
             }
             ReportKind::DataQuality => s.filtered_quality_report(&request).await?,
+            ReportKind::Reimbursements => s.reimbursement_report(&request).await?,
             ReportKind::AccountBalances => s.balance_report(&request).await?,
             ReportKind::IncomeExpense | ReportKind::ByCategory => {
                 s.component_report(&request).await?
@@ -114,16 +147,34 @@ impl Session {
             let quality = self.transaction_quality(t).await?;
             let principal = match &data.movement {
                 Movement::Expense {
-                    money,
-                    payment_account_id,
-                    ..
-                } => Some((
-                    "expense",
-                    money.clone(),
-                    data.allocations.clone(),
-                    payment_account_id.iter().copied().collect(),
-                    None,
-                )),
+                    payment_account_id, ..
+                } => data.movement.personal_component()?.map(|personal| {
+                    (
+                        "expense",
+                        personal,
+                        data.allocations.clone(),
+                        payment_account_id.iter().copied().collect(),
+                        None,
+                    )
+                }),
+                Movement::ReimbursementWriteoff {
+                    expense_id, money, ..
+                } => {
+                    let original = transactions.get(expense_id).ok_or(Error::NotFound)?;
+                    let accounts = match original.transaction.movement {
+                        Movement::Expense {
+                            payment_account_id, ..
+                        } => payment_account_id.into_iter().collect(),
+                        _ => return Err(Error::Invalid("Missing original advance".into())),
+                    };
+                    Some((
+                        "expense",
+                        money.clone(),
+                        data.allocations.clone(),
+                        accounts,
+                        None,
+                    ))
+                }
                 Movement::Income {
                     money,
                     receipt_account_id,
@@ -156,10 +207,8 @@ impl Session {
                                 .find(|a| a.allocation_id == Some(r.allocation_id))
                                 .ok_or(Error::NotFound)?;
                             Ok(Allocation {
-                                allocation_id: Some(r.allocation_id),
-                                category_id: source.category_id,
                                 amount_minor: r.amount_minor,
-                                tags: source.tags.clone(),
+                                ..source.clone()
                             })
                         })
                         .collect::<Result<Vec<_>>>()?;
@@ -176,20 +225,47 @@ impl Session {
             if let Some((kind, money, allocations, account_ids, actual_refund_receipt)) = principal
             {
                 let mut component_tags = data.tags.clone();
-                if let Movement::Refund {
-                    original_transaction_id,
-                    ..
-                } = data.movement
-                {
-                    component_tags.extend(
-                        &transactions
-                            .get(&original_transaction_id)
-                            .ok_or(Error::NotFound)?
-                            .transaction
-                            .tags,
-                    );
+                let linked_expense_id = match data.movement {
+                    Movement::Refund {
+                        original_transaction_id,
+                        ..
+                    } => Some(original_transaction_id),
+                    Movement::ReimbursementWriteoff { expense_id, .. } => Some(expense_id),
+                    _ => None,
+                };
+                let mut original_payment_account_id = None;
+                if let Some(id) = linked_expense_id {
+                    let original = &transactions.get(&id).ok_or(Error::NotFound)?.transaction;
+                    component_tags.extend(&original.tags);
                     component_tags.sort();
                     component_tags.dedup();
+                    if let Movement::Expense {
+                        payment_account_id, ..
+                    } = original.movement
+                    {
+                        original_payment_account_id = payment_account_id;
+                    }
+                }
+                // A settlement amount on a card purchase covers the whole charge.
+                // Attribute only the personal share to the personal expense component.
+                let mut settlement = data.settlement.clone();
+                if let (
+                    Some(actual),
+                    Movement::Expense {
+                        reimbursable_minor: Some(claim),
+                        ..
+                    },
+                ) = (&mut settlement, &data.movement)
+                {
+                    let personal_id = Uuid::from_u128(0);
+                    let shares = apportion(
+                        actual.money.amount_minor,
+                        &[
+                            (personal_id, money.amount_minor),
+                            (Uuid::from_u128(1), *claim),
+                        ],
+                    )?;
+                    actual.money.amount_minor = shares[&personal_id];
                 }
                 result.push(Component {
                     transaction_id: t.id,
@@ -199,10 +275,11 @@ impl Session {
                     occurred_on: data.occurred_on,
                     allocations,
                     account_ids,
+                    original_payment_account_id,
                     merchant: data.merchant.clone(),
                     normalized_merchant: data.normalized_merchant.clone(),
                     tags: component_tags,
-                    settlement: data.settlement.clone(),
+                    settlement,
                     actual_refund_receipt,
                     quality_flags: quality.clone(),
                 });
@@ -216,6 +293,7 @@ impl Session {
                     occurred_on: fee.occurred_on.or(data.occurred_on),
                     allocations: fee.allocations.clone(),
                     account_ids: vec![fee.payment_account_id],
+                    original_payment_account_id: None,
                     merchant: data.merchant.clone(),
                     normalized_merchant: data.normalized_merchant.clone(),
                     tags: data.tags.clone(),
@@ -288,7 +366,16 @@ impl Session {
         let mut undated = vec![];
         let mut quality_affected = vec![];
         for c in components {
-            if r.account_id.is_some_and(|id| !c.account_ids.contains(&id))
+            let excluded_account = match c.original_payment_account_id {
+                Some(id) => r.exclude_account_ids.contains(&id),
+                None => c
+                    .account_ids
+                    .iter()
+                    .any(|id| r.exclude_account_ids.contains(id)),
+            };
+            if excluded_account
+                || c.tags.iter().any(|id| r.exclude_tag_ids.contains(id))
+                || r.account_id.is_some_and(|id| !c.account_ids.contains(&id))
                 || r.currency.as_ref().is_some_and(|v| v != &c.money.currency)
                 || r.merchant.as_ref().is_some_and(|m| {
                     c.merchant.as_ref() != Some(m) && c.normalized_merchant.as_ref() != Some(m)
@@ -296,8 +383,28 @@ impl Session {
             {
                 continue;
             }
+            let selected = c
+                .allocations
+                .iter()
+                .filter(|a| {
+                    !a.tags.iter().any(|id| r.exclude_tag_ids.contains(id))
+                        && r.category_id.is_none_or(|id| a.category_id == Some(id))
+                        && r.tag_id
+                            .is_none_or(|id| c.tags.contains(&id) || a.tags.contains(&id))
+                })
+                .collect::<Vec<_>>();
+            if selected.is_empty() {
+                continue;
+            }
+            let selected_amount = selected
+                .iter()
+                .try_fold(Amount::ZERO, |sum, a| sum.checked_add(a.amount_minor))?;
+            let selected_money = Money {
+                currency: c.money.currency.clone(),
+                amount_minor: selected_amount,
+            };
             let Some(date) = c.occurred_on else {
-                undated.push(json!({"transaction_id":c.transaction_id,"component_id":c.component_id,"money":c.money}));
+                undated.push(json!({"transaction_id":c.transaction_id,"component_id":c.component_id,"money":selected_money}));
                 continue;
             };
             if r.from.is_some_and(|d| date < d) || r.before.is_some_and(|d| date >= d) {
@@ -319,22 +426,8 @@ impl Session {
             } else {
                 None
             };
-            let selected = c
-                .allocations
-                .iter()
-                .filter(|a| {
-                    r.category_id.is_none_or(|id| a.category_id == Some(id))
-                        && r.tag_id
-                            .is_none_or(|id| c.tags.contains(&id) || a.tags.contains(&id))
-                })
-                .collect::<Vec<_>>();
-            if selected.is_empty() {
-                continue;
-            }
-            let mut selected_amount = Amount::ZERO;
             let mut selected_display = Amount::ZERO;
             for allocation in &selected {
-                selected_amount = selected_amount.checked_add(allocation.amount_minor)?;
                 totals.entry(c.money.currency.clone()).or_default().add(
                     &c.kind,
                     allocation.amount_minor,
@@ -364,7 +457,7 @@ impl Session {
                 quality_affected.push(json!({"transaction_id":c.transaction_id,"component_id":c.component_id,"money":{"currency":c.money.currency,"amount_minor":selected_amount},"quality_flags":c.quality_flags}));
             }
             if r.display_currency.is_some() && conversion.is_none() {
-                missing.push(json!({"transaction_id":c.transaction_id,"component_id":c.component_id,"money":c.money,"date":date,"reason":"No actual settlement or quote for occurrence date"}));
+                missing.push(json!({"transaction_id":c.transaction_id,"component_id":c.component_id,"money":selected_money,"date":date,"reason":"No actual settlement or quote for occurrence date"}));
             }
             if let Some((_, basis)) = &conversion {
                 used_quotes.push(json!({"component_id":c.component_id,"basis":basis}));
@@ -487,7 +580,7 @@ impl Session {
         let openings = self.openings().await?;
         let summaries=accounts.values().filter(|a|a.role.is_none()).take(100).map(|a|json!({"account_id":a.id,"currency":a.currency,"balance_minor":balances.get(&a.id).copied().unwrap_or_default(),"opening":opening_status(openings.get(&a.id),None)})).collect::<Vec<_>>();
         Ok(envelope(
-            json!({"ledger_id":self.ledger_id,"reporting_currency":ledger.try_get::<String,_>("reporting_currency")?,"timezone":ledger.try_get::<String,_>("timezone")?,"accounts":accounts.values().take(100).collect::<Vec<_>>(),"accounts_truncated":accounts.len()>100,"account_balances":summaries,"preferences":self.preferences_snapshot().await?,"supported_currencies":CURRENCIES,"currency_table_version":"sumi-currencies-1","capabilities":["accounts","sources","observations","evidence_review","strong_identifiers","expense","income","transfer","refund","fees","categories","tags","fx_reports","reconciliation","import_completeness","export"],"pending_capabilities":[],"pending_transactions":quality["transactions"],"pending_observations":quality["observations"],"checks":quality["checks"],"unmapped_sources":unmapped,"import_batches":quality["import_batches"]}),
+            json!({"ledger_id":self.ledger_id,"reporting_currency":ledger.try_get::<String,_>("reporting_currency")?,"timezone":ledger.try_get::<String,_>("timezone")?,"accounts":accounts.values().take(100).collect::<Vec<_>>(),"accounts_truncated":accounts.len()>100,"account_balances":summaries,"preferences":self.preferences_snapshot().await?,"supported_currencies":CURRENCIES,"currency_table_version":"sumi-currencies-1","capabilities":["accounts","sources","observations","evidence_review","strong_identifiers","expense","income","transfer","refund","fees","reimbursements","categories","tags","fx_reports","reconciliation","import_completeness","export"],"pending_capabilities":[],"pending_transactions":quality["transactions"],"pending_observations":quality["observations"],"checks":quality["checks"],"unmapped_sources":unmapped,"import_batches":quality["import_batches"]}),
             self.revision,
         ))
     }

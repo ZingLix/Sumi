@@ -139,6 +139,9 @@ pub struct CategoryInput {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TagInput {
+    /// Mark this tag as a named project in the personal ledger. Omission preserves its current role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_project: Option<bool>,
     pub id: Option<Uuid>,
     pub expected_version: Option<i64>,
     pub name: String,

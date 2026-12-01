@@ -6,6 +6,11 @@
 /backups/
 /pgdata/
 .DS_Store
+**/.build/
+**/DerivedData/
+**/xcuserdata/
+*.xcuserstate
+**/.swiftpm/
 *.log
 *.dump
 *.backup

@@ -141,6 +141,12 @@ pub struct ReportsGet {
     pub category_id: Option<Uuid>,
     pub tag_id: Option<Uuid>,
     pub display_currency: Option<String>,
+    /// Optional exclusions for income_expense and by_category.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub exclude_account_ids: std::collections::BTreeSet<Uuid>,
+    /// Applies to whole transactions or individual tagged allocations.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub exclude_tag_ids: std::collections::BTreeSet<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -148,6 +154,7 @@ pub struct ReportsGet {
 pub enum ReportKind {
     IncomeExpense,
     AccountBalances,
+    Reimbursements,
     DataQuality,
     ByCategory,
     Export,

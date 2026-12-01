@@ -1,6 +1,10 @@
 use super::*;
 mod edges;
 mod mcp_import;
+mod projects;
+mod reimbursements;
+mod report_exclusions;
+mod rest;
 
 async fn user(store: &Store, name: &str) -> (Principal, Uuid) {
     let p = common::principal(name);
@@ -127,6 +131,10 @@ fn transfer(from: Uuid, to: Uuid, currency: &str, amount: &str) -> Value {
 }
 
 pub async fn acceptance(store: &Store, admin: &PgPool) {
+    projects::acceptance(store).await;
+    report_exclusions::acceptance(store).await;
+    reimbursements::acceptance(store).await;
+    rest::acceptance(store, admin).await;
     mcp_import::acceptance(store).await;
     daily_and_refunds(store).await;
     observation_review(store).await;
