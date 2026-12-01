@@ -2,6 +2,8 @@
 
 Sumi 可通过二进制或 Docker Compose 自部署。服务监听地址与公网访问地址独立配置；公网域名、非默认端口和子路径均可使用。服务本身通过 HTTP 连接反向代理，由代理提供 HTTPS。
 
+linux/amd64 节点可使用容器镜像 `ghcr.io/zinglix/sumi:v0.2.0`，按实际版本替换标签。GitHub Releases 也提供镜像归档和 SHA256SUMS。在同一目录运行 `sha256sum -c SHA256SUMS` 后，可用 `docker load -i sumi-v0.2.0-linux-amd64.tar.gz` 导入相同镜像，归档中的标签为 `sumi:v0.2.0`。
+
 ## 地址配置
 
 | 配置 | 用途 | 示例 |
