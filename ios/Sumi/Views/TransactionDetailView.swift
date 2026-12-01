@@ -10,6 +10,20 @@ struct TransactionDetailView: View {
         List {
             if let detail {
                 TransactionInfoSections(transaction: detail.current.transaction, state: detail.current.state)
+                if let claim = detail.reimbursementClaim {
+                    Section("报销进度") {
+                        LabeledContent("待报销余额", value: formatted(Money(currency: claim.original.currency, amountMinor: claim.remainingMinor)))
+                        ForEach(claim.settlements, id: \.transactionId) { event in
+                            NavigationLink { TransactionDetailView(id: event.transactionId) } label: {
+                                VStack(alignment: .leading) {
+                                    Text(event.postedOn + (event.receipt == nil ? " 转自付" : " 报销到账"))
+                                    Text("核销 " + formatted(Money(currency: claim.original.currency, amountMinor: event.originalMinor)))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
                 if !detail.qualityFlags.isEmpty {
                     Section("需要关注") {
                         ForEach(detail.qualityFlags, id: \.self) { Label(Quality.label($0), systemImage: "exclamationmark.circle").foregroundStyle(.orange) }
@@ -62,6 +76,7 @@ struct TransactionDetailView: View {
         }.navigationTitle("交易详情").navigationBarTitleDisplayMode(.inline)
             .task(id: id) { await load() }.refreshable { await load() }
     }
+    private func formatted(_ money: Money) -> String { money.formatted(precision: session.bootstrap?.precision(money.currency)) }
     private func load() async {
         error = nil
         do {
@@ -90,6 +105,9 @@ struct TransactionInfoSections: View {
         Section("交易信息") {
             LabeledContent("发生日期", value: transaction.dateLabel)
             if let date = transaction.occurredAt { LabeledContent("发生时间", value: date) }
+            if let amount = movement.reimbursableMinor, let money = movement.money {
+                LabeledContent("垫付金额", value: formatted(Money(currency: money.currency, amountMinor: amount)))
+            }
             if let date = movement.postedOn { LabeledContent("入账日期", value: date) }
             if let date = movement.asOf { LabeledContent("期初截止日", value: date) }
             if let id = movement.paymentAccountId { LabeledContent("付款账户", value: account(id)) }
@@ -104,11 +122,36 @@ struct TransactionInfoSections: View {
             if !transaction.description.isEmpty { LabeledContent("描述", value: transaction.description) }
             if let note = transaction.reviewNote { LabeledContent("处理备注", value: note) }
         }
+        if let settlements = movement.settlements, let money = movement.money {
+            Section("核销的垫付") {
+                ForEach(settlements, id: \.expenseId) { part in
+                    NavigationLink { TransactionDetailView(id: part.expenseId) } label: {
+                        VStack(alignment: .leading) {
+                            Text("原单核销 " + formatted(part.originalMoney))
+                            Text("本次到账 " + formatted(Money(currency: money.currency, amountMinor: part.receiptMinor)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        if let expense = movement.expenseId {
+            Section("关联垫付") { NavigationLink("查看原垫付") { TransactionDetailView(id: expense) } }
+        }
         if !transaction.allocations.isEmpty, let money = movement.principal {
             Section("分类拆分") {
                 ForEach(Array(transaction.allocations.enumerated()), id: \.offset) { _, allocation in
-                    LabeledContent(session.bootstrap?.categoryName(allocation.categoryId) ?? "未分类",
-                        value: formatted(Money(currency: money.currency, amountMinor: allocation.amountMinor)))
+                    LabeledContent {
+                        Text(formatted(Money(currency: money.currency, amountMinor: allocation.amountMinor)))
+                    } label: {
+                        Text(session.bootstrap?.categoryName(allocation.categoryId) ?? "未分类")
+                        if let period = allocation.coveredPeriod {
+                            Text(period.label).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if !allocation.tags.isEmpty {
+                            Text(tagNames(allocation.tags)).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
             }
         }
@@ -117,14 +160,29 @@ struct TransactionInfoSections: View {
                 ForEach(Array(transaction.fees.enumerated()), id: \.offset) { _, fee in
                     LabeledContent(account(fee.paymentAccountId), value: formatted(fee.money))
                     Text("入账日期：\(fee.postedOn)").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(fee.allocations.enumerated()), id: \.offset) { _, allocation in
+                        if let period = allocation.coveredPeriod {
+                            LabeledContent(period.label, value: formatted(Money(currency: fee.money.currency, amountMinor: allocation.amountMinor)))
+                                .font(.caption)
+                        }
+                    }
                 }
             }
         }
         if !transaction.tags.isEmpty {
             Section("标签") {
-                Text(transaction.tags.map { id in session.bootstrap?.preferences.tags.first { $0.id == id }?.name ?? id.uuidString }.joined(separator: " · "))
+                Text(tagNames(transaction.tags))
             }
         }
+    }
+    private func tagNames(_ tags: [UUID]) -> String {
+        let preferences = session.bootstrap?.preferences
+        return tags.map { id in
+            if let project = preferences?.projects?.first(where: { $0.id == id }) {
+                return "项目 · " + project.name
+            }
+            return preferences?.tags.first { $0.id == id }?.name ?? id.uuidString
+        }.joined(separator: " · ")
     }
     private func account(_ id: UUID) -> String { session.bootstrap?.accountName(id) ?? id.uuidString }
     private func formatted(_ money: Money) -> String { money.formatted(precision: session.bootstrap?.precision(money.currency)) }

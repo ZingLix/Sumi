@@ -90,7 +90,7 @@ impl SumiMcp {
     }
     #[tool(
         name = "sumi_transactions_apply",
-        description = "Atomically create, revise, void, link/unlink evidence or set opening balances (up to 50 actions). Supports income, expense, transfer, refund, fees and unresolved movements. Values are integer minor-unit strings. Corrections append reversals on original dates. Preview rolls back. Read versions before modifying; preserve allocation IDs when revising.",
+        description = "Atomically create, revise, void, link/unlink evidence or set opening balances (up to 50 actions). Supports income, expense, transfer, refund, reimbursable expenses, reimbursement receipts and writeoffs, fees and unresolved movements. Values are integer minor-unit strings. Corrections append reversals on original dates. Preview rolls back. Read versions before modifying; preserve allocation IDs when revising.",
         annotations(idempotent_hint = true, destructive_hint = false)
     )]
     async fn transactions_apply(
@@ -159,7 +159,7 @@ impl SumiMcp {
     }
     #[tool(
         name = "sumi_reports_get",
-        description = "Get current income/expense, category totals, balances, data quality or a complete consistent export. Supports scoped filters and display currency with quote provenance and missing items. Refunds inherit original current categories; FX allocation precedes filters.",
+        description = "Get current income/expense, category totals, balances, reimbursement claims and outstanding principal, data quality or a complete consistent export. Supports scoped filters and display currency with quote provenance and missing items. Pass a project tag_id for a project book summary. Income/expense and category reports can omit specified accounts or tags, including tagged portions of split purchases. Refunds follow the original purchase for exclusions; FX allocation precedes filters.",
         annotations(read_only_hint = true)
     )]
     async fn reports_get(
@@ -263,7 +263,7 @@ impl SumiMcp {
 
     #[tool(
         name = "sumi_preferences_update",
-        description = "Update versioned categories, tags, merchant aliases, classification rules, display currency and timezone. Timezone freezes after posting.",
+        description = "Update versioned categories, tags (is_project marks a named project book, listed in preferences.projects), merchant aliases, classification rules, display currency and timezone. Timezone freezes after posting.",
         annotations(idempotent_hint = true, destructive_hint = false)
     )]
     async fn preferences_update(

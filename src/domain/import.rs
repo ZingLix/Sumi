@@ -10,8 +10,26 @@ pub struct Allocation {
     pub allocation_id: Option<Uuid>,
     pub category_id: Option<Uuid>,
     pub amount_minor: Amount,
+    /// Optional pay or service period to which this amount relates. Independent of posting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub covered_period: Option<CoveredPeriod>,
     #[serde(default)]
     pub tags: Vec<Uuid>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CoveredPeriod {
+    pub start_on: NaiveDate,
+    /// Last included day of the pay or service period.
+    pub end_on: NaiveDate,
+    pub basis: PeriodBasis,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PeriodBasis {
+    Documented,
+    UserConfirmed,
+    Inferred,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -64,12 +64,26 @@ pub struct TransactionData {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Movement {
     Expense {
+        /// Portion advanced on behalf of another party, in the payment currency.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reimbursable_minor: Option<Amount>,
         payment_account_id: Option<Uuid>,
         money: Money,
         posted_on: NaiveDate,
     },
     Income {
         receipt_account_id: Uuid,
+        money: Money,
+        posted_on: NaiveDate,
+    },
+    Reimbursement {
+        receipt_account_id: Uuid,
+        money: Money,
+        posted_on: NaiveDate,
+        settlements: Vec<ClaimSettlement>,
+    },
+    ReimbursementWriteoff {
+        expense_id: Uuid,
         money: Money,
         posted_on: NaiveDate,
     },
@@ -103,6 +117,52 @@ pub enum Movement {
         money: Money,
         as_of: NaiveDate,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClaimSettlement {
+    pub expense_id: Uuid,
+    /// Principal discharged in the original advance currency.
+    pub original_money: Money,
+    /// Actual portion of the bank receipt, in its currency's minor units.
+    pub receipt_minor: Amount,
+}
+
+impl Movement {
+    pub fn affects_claims(&self) -> bool {
+        matches!(
+            self,
+            Self::Expense {
+                reimbursable_minor: Some(_),
+                ..
+            } | Self::Reimbursement { .. }
+                | Self::ReimbursementWriteoff { .. }
+        )
+    }
+
+    /// Amount contributing to personal spending or income, before fees.
+    pub fn personal_component(&self) -> Result<Option<Money>> {
+        match self {
+            Self::Expense {
+                money,
+                reimbursable_minor: Some(claim),
+                ..
+            } => {
+                claim.positive()?;
+                require(*claim <= money.amount_minor, "Advance exceeds payment")?;
+                let amount_minor = money.amount_minor.checked_add(claim.checked_neg()?)?;
+                Ok((amount_minor != Amount::ZERO).then(|| Money {
+                    currency: money.currency.clone(),
+                    amount_minor,
+                }))
+            }
+            Self::Expense { money, .. }
+            | Self::Income { money, .. }
+            | Self::ReimbursementWriteoff { money, .. } => Ok(Some(money.clone())),
+            _ => Ok(None),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -139,7 +199,14 @@ pub fn system_kind(role: &str) -> AccountKind {
 }
 
 pub const SYSTEM_ROLES: &[&str] = &[
-    "income", "expense", "opening", "suspense", "transit", "exchange", "unknown",
+    "income",
+    "expense",
+    "opening",
+    "suspense",
+    "transit",
+    "exchange",
+    "unknown",
+    "reimbursable",
 ];
 
 impl PlannedEntry {
@@ -234,19 +301,91 @@ impl TransactionData {
                 payment_account_id,
                 money,
                 posted_on,
+                reimbursable_minor,
             } => {
+                money.validate()?;
                 if let Some(account_id) = payment_account_id {
                     actual(*account_id, money)?;
                 }
                 money.amount_minor.positive()?;
+                let mut lines = vec![];
+                if let Some(personal) = self.movement.personal_component()? {
+                    lines.push(line(sys("expense", money), &personal, false)?);
+                }
+                if let Some(amount_minor) = reimbursable_minor {
+                    lines.push(JournalLine {
+                        account_id: sys("reimbursable", money),
+                        currency: money.currency.clone(),
+                        amount_minor: *amount_minor,
+                    });
+                }
+                lines.push(line(
+                    payment_account_id.unwrap_or_else(|| sys("unknown", money)),
+                    money,
+                    true,
+                )?);
+                vec![PlannedEntry {
+                    effective_on: *posted_on,
+                    lines,
+                }]
+            }
+            Movement::Reimbursement {
+                receipt_account_id,
+                money,
+                posted_on,
+                settlements,
+            } => {
+                actual(*receipt_account_id, money)?;
+                money.amount_minor.positive()?;
+                require(
+                    (1..=100).contains(&settlements.len()),
+                    "Specify 1..100 advance settlements",
+                )?;
+                let mut seen = std::collections::BTreeSet::new();
+                let mut lines = vec![line(*receipt_account_id, money, false)?];
+                let mut total = Amount::ZERO;
+                for part in settlements {
+                    require(
+                        seen.insert(part.expense_id),
+                        "Duplicate advance in one receipt",
+                    )?;
+                    let original = &part.original_money;
+                    original.validate()?;
+                    original.amount_minor.positive()?;
+                    total = total.checked_add(part.receipt_minor.positive()?)?;
+                    if original.currency == money.currency {
+                        require(
+                            part.receipt_minor == original.amount_minor,
+                            "Same-currency settlement amounts must match",
+                        )?;
+                    } else {
+                        let receipt = Money {
+                            currency: money.currency.clone(),
+                            amount_minor: part.receipt_minor,
+                        };
+                        lines.push(line(sys("exchange", money), &receipt, true)?);
+                        lines.push(line(sys("exchange", original), original, false)?);
+                    }
+                    lines.push(line(sys("reimbursable", original), original, true)?);
+                }
+                require(
+                    total == money.amount_minor,
+                    "Settlement receipts must add up to the bank receipt",
+                )?;
+                vec![PlannedEntry {
+                    effective_on: *posted_on,
+                    lines,
+                }]
+            }
+            Movement::ReimbursementWriteoff {
+                money, posted_on, ..
+            } => {
+                money.validate()?;
+                money.amount_minor.positive()?;
                 vec![pair(
                     *posted_on,
                     line(sys("expense", money), money, false)?,
-                    line(
-                        payment_account_id.unwrap_or_else(|| sys("unknown", money)),
-                        money,
-                        true,
-                    )?,
+                    line(sys("reimbursable", money), money, true)?,
                 )]
             }
             Movement::Income {
@@ -440,7 +579,11 @@ impl TransactionData {
             Movement::Expense {
                 payment_account_id, ..
             } => payment_account_id.into_iter().collect(),
+            Movement::ReimbursementWriteoff { .. } => vec![],
             Movement::Income {
+                receipt_account_id, ..
+            }
+            | Movement::Reimbursement {
                 receipt_account_id, ..
             } => vec![receipt_account_id],
             Movement::Refund {

@@ -2,6 +2,7 @@ use super::*;
 
 pub async fn acceptance(store: &Store, admin: &PgPool) {
     dates_and_unknowns(store).await;
+    covered_periods(store).await;
     batching_and_isolation(store, admin).await;
     remaining_reconciliation_cases(store).await;
     backup_roundtrip(store, admin).await;
@@ -117,6 +118,64 @@ async fn dates_and_unknowns(store: &Store) {
         3
     );
 }
+async fn covered_periods(store: &Store) {
+    let (p, ledger) = user(store, "covered-periods").await;
+    let bank = account(store, &p, ledger, "Payroll", "CNY").await;
+    let mut pay = tx(json!({
+        "kind":"income","receipt_account_id":bank,"money":{"currency":"CNY","amount_minor":"50000"},
+        "posted_on":"2026-04-30"
+    }));
+    pay["occurred_on"] = json!("2026-04-30");
+    let may = json!({"start_on":"2026-05-01", "end_on":"2026-05-31", "basis":"inferred"});
+    let march = json!({"start_on":"2026-03-01", "end_on":"2026-03-31", "basis":"documented"});
+    pay["allocations"] = json!([
+        {"amount_minor":"40000", "covered_period":may},
+        {"amount_minor":"10000", "covered_period":march}
+    ]);
+    let posted = created_id(&create(store, &p, ledger, "payroll", pay).await);
+    let detail = journal(store, &p, ledger, posted).await;
+    let original_journal = detail["data"]["journal"].clone();
+    let mut correction = current(&detail);
+    let may_item = correction["allocations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|a| a["amount_minor"] == "40000")
+        .unwrap();
+    assert_eq!(may_item["covered_period"], may);
+    may_item["covered_period"]["basis"] = json!("user_confirmed");
+    revise(
+        store,
+        &p,
+        ledger,
+        "confirm pay period",
+        posted,
+        correction.clone(),
+    )
+    .await;
+    let detail = journal(store, &p, ledger, posted).await;
+    assert_eq!(detail["data"]["journal"], original_journal);
+    assert_eq!(current(&detail), correction);
+    assert_eq!(current(&detail)["movement"]["posted_on"], "2026-04-30");
+    assert_eq!(balances(store, &p, ledger).await[&bank], "50000");
+    let export = report(store, &p, ledger, "export").await;
+    let versions = export["data"]["tables"]["transaction_versions"]
+        .as_array()
+        .unwrap();
+    assert!(versions.iter().any(|v| v["transaction_id"] == json!(posted)
+        && v["version"] == 2
+        && v["data"] == correction));
+    let mut invalid = correction;
+    invalid["allocations"][0]["covered_period"]["end_on"] = json!("2025-01-01");
+    assert!(apply(store, &p, ledger, "invalid coverage",json!([{
+        "op":"revise","transaction_id":posted,"expected_version":2,"reason":"Invalid coverage dates","transaction":invalid
+    }])).await.is_err());
+    assert_eq!(
+        journal(store, &p, ledger, posted).await["data"]["current"]["version"],
+        2
+    );
+}
+
 async fn batching_and_isolation(store: &Store, admin: &PgPool) {
     let (p, ledger) = user(store, "batch").await;
     let bank = account(store, &p, ledger, "bank", "CNY").await;

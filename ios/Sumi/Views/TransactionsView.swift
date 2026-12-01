@@ -113,6 +113,7 @@ struct TransactionsView: View {
                     Text("全部类型").tag("")
                     Text("支出").tag("expense"); Text("收入").tag("income")
                     Text("转账").tag("transfer"); Text("退款").tag("refund")
+                    Text("报销到账").tag("reimbursement"); Text("垫付转自付").tag("reimbursement_writeoff")
                     Text("待查资金").tag("unresolved_movement"); Text("期初余额").tag("opening")
                 }
                 Picker("币种", selection: $filter.currency) {
@@ -166,7 +167,8 @@ struct TransactionRow: View {
                 .frame(width: 36, height: 36).background(Color.sumiGreen.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 5) {
                 Text(transaction.title).font(.body.weight(.medium)).lineLimit(2)
-                Text(movement.kindName + " · " + (session.bootstrap?.accountName(movement.paymentAccountId ?? movement.receiptAccountId ?? movement.accountId) ?? ""))
+                Text(movement.kind == "reimbursement_writeoff" ? movement.kindName :
+                    movement.kindName + " · " + (session.bootstrap?.accountName(movement.paymentAccountId ?? movement.receiptAccountId ?? movement.accountId) ?? ""))
                     .font(.caption).foregroundStyle(.secondary)
                 if item.state == "voided" { Text("已作废").font(.caption).foregroundStyle(.secondary) }
                 else if let flags = item.qualityFlags, !flags.isEmpty {
@@ -178,7 +180,7 @@ struct TransactionRow: View {
             if let money = movement.principal {
                 Text(money.formatted(precision: session.bootstrap?.precision(money.currency)))
                     .font(.subheadline.weight(.semibold)).monospacedDigit().multilineTextAlignment(.trailing)
-                    .foregroundStyle(movement.kind == "income" || movement.kind == "refund" ? Color.sumiGreen : Color.primary)
+                    .foregroundStyle(["income", "refund", "reimbursement"].contains(movement.kind) ? Color.sumiGreen : Color.primary)
                     .strikethrough(item.state == "voided")
             }
         }.padding(.vertical, 6)

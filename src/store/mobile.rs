@@ -47,6 +47,8 @@ impl Store {
                     "income",
                     "transfer",
                     "refund",
+                    "reimbursement",
+                    "reimbursement_writeoff",
                     "opening",
                     "unresolved_movement",
                 ]
@@ -94,6 +96,7 @@ impl Store {
               AND ($7::text IS NULL OR $7 IN (v.data->'movement'->>'account_id',v.data->'movement'->>'payment_account_id',v.data->'movement'->>'receipt_account_id')
                    OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.data->'fees') f WHERE f->>'payment_account_id'=$7))
               AND ($8::text IS NULL OR $8 IN (v.data->'movement'->'money'->>'currency',v.data->'movement'->'from_money'->>'currency',v.data->'movement'->'to_money'->>'currency',v.data->'movement'->'original_money'->>'currency')
+                   OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.data->'movement'->'settlements') part WHERE part->'original_money'->>'currency'=$8)
                    OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.data->'fees') f WHERE f->'money'->>'currency'=$8))
               AND (NOT $9 OR ($10::date IS NOT NULL AND ((v.data->>'occurred_on')::date<$10 OR v.data->>'occurred_on' IS NULL OR ((v.data->>'occurred_on')::date=$10 AND t.id<$11)))
                    OR ($10::date IS NULL AND v.data->>'occurred_on' IS NULL AND t.id<$11))

@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub(super) struct PreferenceData {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    project_tag_ids: std::collections::BTreeSet<Uuid>,
     #[serde(default)]
     merchant_aliases: BTreeMap<String, String>,
     #[serde(default)]
@@ -116,7 +118,10 @@ impl Store {
                     && let Some(existing) = matching
                 {
                     require(
-                        existing.active == input.active,
+                        existing.active == input.active
+                            && input.is_project.is_none_or(|value| {
+                                value == data.project_tag_ids.contains(&existing.id)
+                            }),
                         "Use tag id and version to change an existing tag",
                     )?;
                 }
@@ -145,7 +150,12 @@ impl Store {
                     active: input.active,
                     version: old.map_or(1, |o| o.version),
                 };
-                if old != Some(&tag) {
+                let project_changed = match input.is_project {
+                    Some(true) => data.project_tag_ids.insert(id),
+                    Some(false) => data.project_tag_ids.remove(&id),
+                    None => false,
+                };
+                if old != Some(&tag) || project_changed {
                     if old.is_some() {
                         tag.version = tag.version.checked_add(1).ok_or(Error::Overflow)?;
                     }
@@ -294,8 +304,12 @@ impl Session {
         let (version, data) = self.preference_data().await?;
         let categories = self.categories().await?;
         let tags = self.tags().await?;
+        let projects = tags
+            .values()
+            .filter(|t| data.project_tag_ids.contains(&t.id))
+            .collect::<Vec<_>>();
         Ok(
-            json!({"version":version,"merchant_aliases":data.merchant_aliases,"classification_rules":data.classification_rules,"categories":categories.values().collect::<Vec<_>>(),"tags":tags.values().collect::<Vec<_>>() }),
+            json!({"projects":projects,"version":version,"merchant_aliases":data.merchant_aliases,"classification_rules":data.classification_rules,"categories":categories.values().collect::<Vec<_>>(),"tags":tags.values().collect::<Vec<_>>() }),
         )
     }
     pub(super) async fn validate_classifications(
@@ -370,7 +384,9 @@ impl Session {
             .unwrap_or_default();
         let kind = match data.movement {
             Movement::Income { .. } => Some(CategoryKind::Income),
-            Movement::Expense { .. } => Some(CategoryKind::Expense),
+            Movement::Expense { .. } | Movement::ReimbursementWriteoff { .. } => {
+                Some(CategoryKind::Expense)
+            }
             _ => None,
         };
         if let Some(kind) = kind
@@ -470,6 +486,7 @@ pub(super) fn normalize_allocations(id: Uuid, data: &mut TransactionData) -> Res
                 allocation_id: Some(Uuid::new_v5(&id, b"uncategorized")),
                 category_id: None,
                 amount_minor: money.amount_minor,
+                covered_period: None,
                 tags: vec![],
             });
         }
@@ -477,6 +494,12 @@ pub(super) fn normalize_allocations(id: Uuid, data: &mut TransactionData) -> Res
         let mut seen = std::collections::BTreeSet::new();
         for (i, a) in allocations.iter_mut().enumerate() {
             a.amount_minor.positive()?;
+            if let Some(period) = &a.covered_period {
+                require(
+                    period.start_on <= period.end_on,
+                    "Covered period ends before it starts",
+                )?;
+            }
             if a.allocation_id.is_none() {
                 a.allocation_id = Some(Uuid::new_v5(&id, format!("allocation:{i}").as_bytes()));
             }
@@ -490,14 +513,16 @@ pub(super) fn normalize_allocations(id: Uuid, data: &mut TransactionData) -> Res
             "Allocation amounts must equal the component amount",
         )
     }
-    match &data.movement {
-        Movement::Expense { money, .. } | Movement::Income { money, .. } => {
-            component(id, &mut data.allocations, money)?
-        }
-        _ => require(
+    if let Some(money) = data.movement.personal_component()? {
+        component(id, &mut data.allocations, &money)?;
+    } else {
+        require(
             data.allocations.is_empty(),
-            "Only income and expense principals accept allocations",
-        )?,
+            "Only the personal portion accepts category allocations",
+        )?;
+    }
+    if let Movement::Reimbursement { settlements, .. } = &mut data.movement {
+        settlements.sort_by_key(|part| part.expense_id);
     }
     let mut fee_ids = std::collections::BTreeSet::new();
     for (i, f) in data.fees.iter_mut().enumerate() {

@@ -51,6 +51,7 @@ public struct Account: Decodable, Identifiable {
     public let active: Bool
 }
 public struct Preferences: Decodable {
+    public let projects: [NamedEntity]?
     public let categories: [NamedEntity]
     public let tags: [NamedEntity]
 }
@@ -111,10 +112,15 @@ public struct Movement: Decodable {
     public let asOf: String?
     public let direction: String?
     public let transferInTransit: Bool?
+    public let reimbursableMinor: String?
+    public let settlements: [ClaimSettlement]?
+    public let expenseId: UUID?
     public var principal: Money? { money ?? fromMoney }
     public var kindName: String {
         switch kind {
-        case "expense": return "支出"
+        case "expense": return reimbursableMinor == nil ? "支出" : "含报销垫付"
+        case "reimbursement": return "报销到账"
+        case "reimbursement_writeoff": return "垫付转自付"
         case "income": return "收入"
         case "transfer": return "转账"
         case "refund": return "退款"
@@ -125,6 +131,8 @@ public struct Movement: Decodable {
     public var symbol: String {
         switch kind {
         case "expense": return "arrow.up.right"
+        case "reimbursement": return "arrow.down.left"
+        case "reimbursement_writeoff": return "doc.text"
         case "income": return "arrow.down.left"
         case "transfer": return "arrow.left.arrow.right"
         case "refund": return "arrow.uturn.backward"
@@ -157,7 +165,19 @@ public struct Money: Codable, Equatable {
         return "\(currency) \(negative ? "−" : "")\(String(grouped))\(fraction)"
     }
 }
+public struct CoveredPeriod: Decodable {
+    public let startOn: String
+    public let endOn: String
+    public let basis: String
+
+    public var label: String {
+        let dates = startOn == endOn ? startOn : "\(startOn) 至 \(endOn)"
+        let source = ["documented": "来源记载", "user_confirmed": "本人确认", "inferred": "推定"][basis] ?? basis
+        return "所属期间 " + dates + "（" + source + "）"
+    }
+}
 public struct Allocation: Decodable {
+    public let coveredPeriod: CoveredPeriod?
     public let allocationId: UUID?
     public let categoryId: UUID?
     public let amountMinor: String
@@ -169,7 +189,24 @@ public struct Fee: Decodable {
     public let postedOn: String
     public let allocations: [Allocation]
 }
+public struct ClaimSettlement: Decodable {
+    public let expenseId: UUID
+    public let originalMoney: Money
+    public let receiptMinor: String
+}
+public struct ReimbursementClaim: Decodable {
+    public let original: Money
+    public let remainingMinor: String
+    public let settlements: [ClaimEvent]
+}
+public struct ClaimEvent: Decodable {
+    public let transactionId: UUID
+    public let postedOn: String
+    public let originalMinor: String
+    public let receipt: Money?
+}
 public struct TransactionDetail: Decodable {
+    public let reimbursementClaim: ReimbursementClaim?
     public let current: TransactionRecord
     public let history: [TransactionHistory]
     public let qualityFlags: [String]

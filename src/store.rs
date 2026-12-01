@@ -19,6 +19,7 @@ mod password;
 mod preferences;
 mod quality;
 mod reconcile;
+mod reimbursements;
 mod reports;
 mod transactions;
 pub use export::restore_export;
@@ -411,6 +412,9 @@ impl Store {
             if let Movement::Refund { original_money, .. } = &data.movement {
                 monies.push(original_money.clone());
             }
+            if let Movement::Reimbursement { settlements, .. } = &data.movement {
+                monies.extend(settlements.iter().map(|s| s.original_money.clone()));
+            }
             monies.extend(data.fees.iter().map(|f| f.money.clone()));
             if request
                 .currency
@@ -481,8 +485,23 @@ impl Session {
             .bind(session.ledger_id).bind(transaction_id).fetch_all(&mut *session.tx).await?;
         let history=rows.into_iter().map(|r| Ok(json!({"version":r.try_get::<i64,_>("version")?,"transaction":r.try_get::<Value,_>("data")?,"state":r.try_get::<String,_>("state")?,"reason":r.try_get::<String,_>("reason")?,"operation_id":r.try_get::<Uuid,_>("operation_id")?,"recorded_revision":r.try_get::<i64,_>("recorded_revision")?,"recorded_at":r.try_get::<chrono::DateTime<chrono::Utc>,_>("recorded_at")?}))).collect::<Result<Vec<_>>>()?;
         let journal = session.journal_history(transaction_id).await?;
+        let claim = if matches!(
+            current.transaction.movement,
+            Movement::Expense {
+                reimbursable_minor: Some(_),
+                ..
+            }
+        ) && current.state == "posted"
+        {
+            session
+                .reimbursement_claims(None)
+                .await?
+                .remove(&transaction_id)
+        } else {
+            None
+        };
         Ok(
-            json!({"current":current,"history":history,"journal":journal,"quality_flags":session.transaction_quality(&current).await?,"evidence_history":session.evidence_links(Some(current.id),false).await?,"active_evidence":session.evidence_links(Some(current.id),true).await?,"refund_relationships":session.refund_relationships(current.id).await?,"duplicate_candidates":session.duplicate_candidates(&current).await?}),
+            json!({"current":current,"history":history,"journal":journal,"reimbursement_claim":claim,"quality_flags":session.transaction_quality(&current).await?,"evidence_history":session.evidence_links(Some(current.id),false).await?,"active_evidence":session.evidence_links(Some(current.id),true).await?,"refund_relationships":session.refund_relationships(current.id).await?,"duplicate_candidates":session.duplicate_candidates(&current).await?}),
         )
     }
 }
@@ -527,7 +546,7 @@ fn quality(data: &TransactionData) -> Vec<&'static str> {
     }
     if matches!(
         data.movement,
-        Movement::Expense { .. } | Movement::Income { .. }
+        Movement::Expense { .. } | Movement::Income { .. } | Movement::ReimbursementWriteoff { .. }
     ) && data.allocations.iter().any(|a| a.category_id.is_none())
     {
         flags.push("uncategorized");

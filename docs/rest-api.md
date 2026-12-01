@@ -52,7 +52,7 @@
 | --- | --- |
 | from / before | 发生日期范围 `[from, before)`，有日期筛选时不包含发生日未知的交易 |
 | account_id | 实际账户，包括转账任一侧或独立手续费的付款账户 |
-| kind | expense、income、transfer、refund、opening、unresolved_movement |
+| kind | expense、income、transfer、refund、reimbursement、reimbursement_writeoff、opening、unresolved_movement |
 | currency | 本金、退款原币本金、转账任一侧或手续费所涉及币种 |
 | q | 商户、归一化商户、描述或处理备注的大小写不敏感子串；去掉首尾空白后最多 200 UTF-8 字节 |
 | include_voided | 默认 false，是否包含已作废交易 |
@@ -82,7 +82,7 @@
 
 ## 交易详情与来源
 
-交易详情共用 `sumi_transactions_get` 的字段：`current`、`history`、`journal`、`quality_flags`、`evidence_history`、`active_evidence`、`refund_relationships`、`duplicate_candidates`。额外返回 `sources`，每条包含：
+交易详情共用 `sumi_transactions_get` 的字段：`current`、`history`、`journal`、`quality_flags`、`evidence_history`、`active_evidence`、`refund_relationships`、`reimbursement_claim`、`duplicate_candidates`。额外返回 `sources`，每条包含：
 
 - `id`：证据关联 ID，`observation_id` / `observation_version`。
 - `source_id` / `source_version_id`、`provider`、`external_id`、`capture_kind`。

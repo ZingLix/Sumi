@@ -35,6 +35,7 @@ impl Store {
         let accounts = s.accounts().await?;
         let mut changed = false;
         let mut results = vec![];
+        let mut check_claims = false;
         let mut touched = std::collections::BTreeSet::new();
         for action in request.actions {
             let (mut id, expected, mut data, reason, state, mut is_new, mut deduplicated) =
@@ -244,7 +245,12 @@ impl Store {
                 .map(|(_, e)| e.clone())
                 .collect::<Vec<_>>();
             if deduplicated {
-                if old_plan != new_plan {
+                if old_plan != new_plan
+                    || (data.movement.affects_claims()
+                        && old
+                            .as_ref()
+                            .is_some_and(|o| o.transaction.movement != data.movement))
+                {
                     return Err(rule(
                         "STRONG_IDENTIFIER_CONFLICT",
                         "A strong identifier already refers to different financial facts",
@@ -293,6 +299,10 @@ impl Store {
                 financial_change,
             )
             .await?;
+            check_claims |= data.movement.affects_claims()
+                || old
+                    .as_ref()
+                    .is_some_and(|o| o.transaction.movement.affects_claims());
             let data_changed = old
                 .as_ref()
                 .is_none_or(|o| o.transaction != data || o.state != state);
@@ -357,6 +367,9 @@ impl Store {
         }
         s.validate_tracking_baselines().await?;
         s.validate_refunds().await?;
+        if check_claims {
+            s.reimbursement_claims(None).await?;
+        }
         s.validate_evidence(operation_id).await?;
         if changed {
             s.bump().await?;
@@ -401,8 +414,11 @@ impl Store {
 }
 fn preserve_omitted_allocations(data: &mut TransactionData, old: &TransactionData) -> Result<()> {
     if data.allocations.is_empty()
-        && let Some(money) = principal_money(data)
-        && principal_money(old).is_some_and(|m| m.currency == money.currency)
+        && let Some(money) = data.movement.personal_component()?
+        && old
+            .movement
+            .personal_component()?
+            .is_some_and(|m| m.currency == money.currency)
         && !old.allocations.is_empty()
     {
         data.allocations = old.allocations.clone();
@@ -432,6 +448,8 @@ pub(super) fn principal_money(data: &TransactionData) -> Option<Money> {
         Movement::Expense { money, .. }
         | Movement::Income { money, .. }
         | Movement::Refund { money, .. }
+        | Movement::Reimbursement { money, .. }
+        | Movement::ReimbursementWriteoff { money, .. }
         | Movement::Opening { money, .. }
         | Movement::UnresolvedMovement { money, .. } => Some(money.clone()),
         Movement::Transfer { from_money, .. } => Some(from_money.clone()),
