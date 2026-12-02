@@ -8,6 +8,43 @@ use serde_json::json;
 use sumi::{server, store::Store};
 use tower::ServiceExt;
 
+#[tokio::test]
+async fn browser_home_uses_public_urls_without_bearer_auth() {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1/unused")
+        .unwrap();
+    for (base, homepage_paths) in [
+        ("https://ledger.example.com", &["/"][..]),
+        (
+            "https://ledger.example.com:8443/apps/sumi",
+            &["/apps/sumi", "/apps/sumi/"][..],
+        ),
+    ] {
+        let resource = format!("{base}/mcp");
+        let router = server::router(
+            Store::new(pool.clone()),
+            sumi::auth::Auth::password_only(resource.clone()).unwrap(),
+        );
+        for path in homepage_paths {
+            let response = router
+                .clone()
+                .oneshot(Request::builder().uri(*path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.headers()["content-type"],
+                "text/html; charset=utf-8"
+            );
+            assert!(!response.headers().contains_key("www-authenticate"));
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let html = std::str::from_utf8(&bytes).unwrap();
+            assert!(html.contains(&format!("<code>{base}</code>")));
+            assert!(html.contains(&format!("<code>{resource}</code>")));
+        }
+    }
+}
+
 #[test]
 fn access_tokens_validate_signature_issuer_audience_expiration_and_scopes() {
     let auth = common::auth();
@@ -93,6 +130,21 @@ async fn http_requires_bearer_and_validates_origin_and_host() {
         assert_eq!(response.headers()["cache-control"], "no-store");
     }
     let token = common::token(&common::claims("alice"));
+    for path in ["/favicon.ico", "/mcp-unknown", "/api/v1/unknown"] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(path)
+                    .header("host", "127.0.0.1:8080")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert!(!response.headers().contains_key("www-authenticate"));
+    }
     for (host, origin, status) in [
         ("127.0.0.1:8080", "https://evil.test", StatusCode::FORBIDDEN),
         (

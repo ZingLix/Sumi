@@ -68,7 +68,7 @@ curl --fail https://example.com/.well-known/oauth-protected-resource/sumi/mcp
 curl --include --request POST https://example.com/sumi/mcp
 ~~~
 
-最后一条未带令牌，应返回 401，并在 WWW-Authenticate 中给出完整公网发现地址。传入访问令牌后可使用支持 Streamable HTTP 的 MCP 客户端连接公开 MCP URL。
+浏览器访问配置的 Base URL 时会看到 iOS 和 MCP 的连接地址。最后一条直接请求 MCP，未带令牌时返回 401，在 WWW-Authenticate 中给出完整公网发现地址，供支持 Streamable HTTP 的 MCP 客户端启动授权。
 
 ## 身份验证
 

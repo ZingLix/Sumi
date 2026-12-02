@@ -4,7 +4,9 @@ use crate::{
     error::Result as AppResult,
     store::Store,
 };
-use axum::{Router, middleware, routing::get};
+use axum::{
+    Router, http::header::CONTENT_SECURITY_POLICY, middleware, response::Html, routing::get,
+};
 use rmcp::{
     RoleServer, ServerHandler,
     handler::server::wrapper::Parameters,
@@ -306,13 +308,12 @@ impl ServerHandler for SumiMcp {
 
 pub fn router(store: Store, auth: Auth) -> Router {
     let public_url = auth.public_url().clone();
-    let rest_prefix = format!(
-        "{}/api/v1",
-        public_url.mcp_path.strip_suffix("/mcp").unwrap_or("")
-    );
+    let base_path = public_url.mcp_path.strip_suffix("/mcp").unwrap();
+    let rest_prefix = format!("{base_path}/api/v1");
+    let home = home_page(&public_url);
     let mobile = crate::rest::router(store.clone());
     let login = crate::rest::login_router(store.clone(), auth.clone());
-    let mobile = mobile.layer(middleware::from_fn_with_state(
+    let mobile = mobile.route_layer(middleware::from_fn_with_state(
         (auth.clone(), store.clone()),
         authenticate_mobile,
     ));
@@ -330,7 +331,7 @@ pub fn router(store: Store, auth: Auth) -> Router {
     );
     let protected = Router::new()
         .nest_service(&public_url.mcp_path, service)
-        .layer(middleware::from_fn_with_state(auth.clone(), authenticate))
+        .route_layer(middleware::from_fn_with_state(auth, authenticate))
         .nest(&rest_prefix, mobile.merge(login))
         .layer(middleware::from_fn(
             |request: axum::extract::Request, next: middleware::Next| async move {
@@ -344,6 +345,7 @@ pub fn router(store: Store, auth: Auth) -> Router {
         ));
     let mut router = Router::new()
         .merge(protected)
+        .route(&format!("{base_path}/"), home.clone())
         .route(
             &format!("{rest_prefix}/config"),
             get(move || async move { axum::Json(mobile_config) }),
@@ -357,10 +359,40 @@ pub fn router(store: Store, auth: Auth) -> Router {
             get(move || async move { axum::Json(metadata_root) }),
         )
         .route("/healthz", get(|| async { "ok" }));
+    if !matches!(
+        base_path,
+        "" | "/healthz" | "/.well-known/oauth-protected-resource"
+    ) {
+        router = router.route(base_path, home);
+    }
     if public_url.health_path != "/healthz" {
         router = router.route(&public_url.health_path, get(|| async { "ok" }));
     }
     router
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
         .layer(TraceLayer::new_for_http())
+}
+
+fn home_page(public_url: &crate::config::PublicUrl) -> axum::routing::MethodRouter {
+    // These URLs appear as text, not inside an HTML attribute.
+    let escape = |value: &str| {
+        value
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let page = format!(
+        include_str!("home.html"),
+        base = escape(&public_url.base_url),
+        mcp = escape(&public_url.resource_url),
+    );
+    get(move || async move {
+        (
+            [(
+                CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            )],
+            Html(page),
+        )
+    })
 }

@@ -102,7 +102,7 @@ pub fn login_router(store: Store, auth: Auth) -> Router {
     Router::new()
         .route("/auth/login", post(login))
         .with_state(store)
-        .layer(axum::middleware::from_fn(
+        .route_layer(axum::middleware::from_fn(
             move |request: axum::extract::Request, next: axum::middleware::Next| {
                 let auth = auth.clone();
                 async move {
